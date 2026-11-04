@@ -228,7 +228,13 @@
   .hiccup li{margin-bottom:6px; line-height:1.5;}
   .hiccup li:last-child{margin-bottom:0;}
 
-  .tabbar{display:flex; flex-wrap:wrap; gap:8px; margin:36px 0 0; padding-bottom:4px;}
+  .tabbar{display:flex; flex-direction:column; gap:14px; margin:36px 0 0; padding-bottom:4px;}
+  .tab-days{display:flex; flex-wrap:wrap; gap:8px;}
+  .tab-tools{display:flex; flex-wrap:wrap; align-items:center; gap:8px;}
+  .tools-label{font-size:11px; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-dim); margin-right:4px;}
+  .tab.tool{flex:0 0 auto; min-width:0; display:inline-flex; align-items:center; gap:8px; border-radius:999px; padding:9px 18px; background:#fff;}
+  .tab.tool .t-title{font-size:14.5px;}
+  @media (max-width:480px){ .tools-label{display:none;} .tab.tool{padding:8px 14px; gap:6px;} }
   .tab{flex:1 1 132px; min-width:120px; background:var(--panel); border:1px solid var(--line); border-radius:12px 12px 0 0; padding:12px 14px; text-align:left; cursor:pointer; font-family:'Inter Tight', sans-serif; color:var(--text-dim); transition:background 0.15s ease, color 0.15s ease;}
   .tab:hover{background:var(--panel-2);}
   .tab .t-num{font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.05em; text-transform:uppercase; display:block; margin-bottom:3px;}
@@ -686,17 +692,22 @@
   @endif
 
   <div class="tabbar" id="tabbar">
+    <div class="tab-tools" role="group" aria-label="Trip tools">
+      <span class="tools-label mono">Trip tools</span>
+      <button class="tab tool" data-day="map"><span aria-hidden="true">🗺️</span><span class="t-title">Map</span></button>
+      @if($showPacking)
+      <button class="tab tool" data-day="packing"><span aria-hidden="true">🎒</span><span class="t-title">Packing</span></button>
+      @endif
+      <button class="tab tool" data-day="budget"><span aria-hidden="true">💸</span><span class="t-title">Budget</span></button>
+    </div>
+    <div class="tab-days">
     @foreach($trip->days as $day)
     <button class="tab {{ $loop->first ? 'active' : '' }}" data-day="{{ $day->day_number }}">
       <span class="t-num mono">Day {{ $day->day_number }} · {{ $day->date->format('D j') }}</span>
       <span class="t-title">{{ $day->title }}</span>
     </button>
     @endforeach
-    <button class="tab" data-day="map"><span class="t-num mono">All stops</span><span class="t-title">Map</span></button>
-    @if($showPacking)
-    <button class="tab" data-day="packing"><span class="t-num mono">Before you go</span><span class="t-title">Packing</span></button>
-    @endif
-    <button class="tab" data-day="budget"><span class="t-num mono">Trip cost</span><span class="t-title">Budget</span></button>
+    </div>
   </div>
 
   <div class="panels">
