@@ -31,7 +31,10 @@
         $catMeta[$cat] = $known[$cat] ?? ['slug' => \Illuminate\Support\Str::slug($cat) ?: 'cat'.$i, 'color' => $palette[$i % count($palette)]];
         $i++;
     }
-    $sequence = $trip->days->pluck('day_number')->map(fn ($n) => (string) $n)->push('map')->push('budget')->all();
+    // Packing checklist: trip members only, never on the public samples.
+    $showPacking = ($role ?? null) !== null && ! ($trip->is_public && $trip->created_by === null);
+    $sequence = $trip->days->pluck('day_number')->map(fn ($n) => (string) $n)->push('map')
+        ->when($showPacking, fn ($c) => $c->push('packing'))->push('budget')->all();
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -365,6 +368,31 @@
   .budget-grid{display:grid; grid-template-columns:1.3fr 1fr; gap:20px; align-items:start;}
   .bcard{background:var(--bg); border:1px solid var(--line); border-radius:14px; padding:20px;}
   .bcard h3{font-family:'Inter Tight', sans-serif; font-size:17px; margin:0 0 16px; font-weight:700;}
+  .pack-intro{color:var(--text-dim); font-size:15px; margin:10px 0 14px; line-height:1.6; max-width:70ch;}
+  .pack-actions{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 18px;}
+  .pack-msg{font-size:13.5px; color:var(--text-dim);}
+  .pack-grid{grid-template-columns:1fr 1fr;}
+  .pack-grid .bcard h3{margin-bottom:4px; display:flex; justify-content:space-between; align-items:baseline; gap:8px;}
+  .pack-count{font-size:12.5px; font-weight:500; color:var(--text-dim);}
+  .pack-sub{font-size:13px; color:var(--text-dim); margin:0 0 12px;}
+  .pack-list{list-style:none; margin:0 0 12px; padding:0;}
+  .pack-cat{font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-dim); margin:14px 0 4px;}
+  .pack-cat:first-child{margin-top:0;}
+  .pack-row{display:flex; align-items:flex-start; gap:10px; padding:8px 0; border-bottom:1px solid var(--line);}
+  .pack-row input[type=checkbox]{width:18px; height:18px; margin-top:2px; accent-color:var(--pink); flex:none;}
+  .pack-row label{flex:1; min-width:0; cursor:pointer; font-size:14.5px; line-height:1.4;}
+  .pack-row.done label .pk-name{text-decoration:line-through; color:var(--text-dim);}
+  .pack-row small{display:block; color:var(--text-dim); font-size:12.5px;}
+  .pk-claim{border:1px solid var(--line); background:#fff; border-radius:999px; padding:3px 10px; font:inherit; font-size:12px; cursor:pointer; color:var(--text); white-space:nowrap;}
+  .pk-claim.mine{border-color:var(--pink); color:var(--pink);}
+  .pk-claim:disabled{cursor:default; opacity:0.8;}
+  .pk-del{border:0; background:none; color:var(--text-dim); font-size:18px; line-height:1; cursor:pointer; padding:2px 4px;}
+  .pk-del:hover{color:var(--pink);}
+  .pack-add{display:flex; gap:8px;}
+  .pack-in{flex:1; min-width:0; padding:8px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:14px; background:#fff; color:var(--text);}
+  .pack-empty{font-size:13.5px; color:var(--text-dim); padding:6px 0;}
+  .sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;}
+  @media (max-width:680px){ .pack-grid{grid-template-columns:1fr;} }
   .cat{margin-bottom:16px;}
   .cat:last-child{margin-bottom:0;}
   .cat-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;}
@@ -665,6 +693,9 @@
     </button>
     @endforeach
     <button class="tab" data-day="map"><span class="t-num mono">All stops</span><span class="t-title">Map</span></button>
+    @if($showPacking)
+    <button class="tab" data-day="packing"><span class="t-num mono">Before you go</span><span class="t-title">Packing</span></button>
+    @endif
     <button class="tab" data-day="budget"><span class="t-num mono">Trip cost</span><span class="t-title">Budget</span></button>
   </div>
 
@@ -883,6 +914,44 @@
         <li><i class="sq" style="background:#2f6d54"></i>Pharmacy</li><li><i class="sq" style="background:#7b5e3b"></i>Groceries</li>
       </ul>
     </div>
+
+    @if($showPacking)
+    {{-- ===== Packing checklist (members only) ===== --}}
+    <div class="day-panel" data-day="packing">
+      <div class="day-head">
+        <div class="day-date">Before you go</div>
+        <h1 class="day-title">Packing checklist</h1>
+      </div>
+      <p class="pack-intro">One list for the group, so you don't bring three hair dryers, and your own list that only you can see. Suggestions are made by AI from your destination, dates and typical weather, so check them before you pack.</p>
+      <div class="pack-actions">
+        @if(app(\App\Services\PackingSuggester::class)->enabled())<button type="button" class="chip-btn pack-suggest" id="packSuggest">✨ Suggest items</button>@endif
+        <span class="pack-msg" id="packMsg" role="status" aria-live="polite"></span>
+      </div>
+      <div class="budget-grid pack-grid">
+        <section class="bcard" aria-labelledby="packSharedH">
+          <h3 id="packSharedH">Group list <span class="pack-count mono" id="packSharedCount"></span></h3>
+          <p class="pack-sub">One person brings it for everyone. Tap “I'll bring it”.</p>
+          <ul class="pack-list" id="packShared"></ul>
+          <form class="pack-add" data-list="shared">
+            <label class="sr-only" for="packAddShared">Add to the group list</label>
+            <input id="packAddShared" class="pack-in" type="text" maxlength="80" placeholder="Add for the group, e.g. power strip" autocomplete="off">
+            <button type="submit" class="chip-btn">Add</button>
+          </form>
+        </section>
+        <section class="bcard" aria-labelledby="packMineH">
+          <h3 id="packMineH">My list <span class="pack-count mono" id="packMineCount"></span></h3>
+          <p class="pack-sub">🔒 Only you can see this list.</p>
+          <ul class="pack-list" id="packMine"></ul>
+          <form class="pack-add" data-list="mine">
+            <label class="sr-only" for="packAddMine">Add to my list</label>
+            <input id="packAddMine" class="pack-in" type="text" maxlength="80" placeholder="Add for yourself, e.g. phone charger" autocomplete="off">
+            <button type="submit" class="chip-btn">Add</button>
+          </form>
+        </section>
+      </div>
+      <div class="nav-btns"><button class="nav-btn nav-prev">← Previous</button><button class="nav-btn nav-next">Budget →</button></div>
+    </div>
+    @endif
 
     {{-- ===== Budget ===== --}}
     <div class="day-panel" data-day="budget">
@@ -1701,6 +1770,140 @@
   });
 })();
 </script>
+@if($showPacking)
+<script>
+(function () {
+  /* Packing checklist. All text goes in with textContent, never innerHTML. */
+  var urls = {
+    index: @json(route('trips.packing.index', $trip)),
+    store: @json(route('trips.packing.store', $trip)),
+    suggest: @json(route('trips.packing.suggest', $trip)),
+    item: @json(route('trips.packing.update', [$trip, '__ID__'])),
+  };
+  var me = @json(auth()->id());
+  var csrf = @json(csrf_token());
+  var ORDER = ['Documents', 'Money', 'Clothing', 'Toiletries', 'Health', 'Electronics', 'Gear', 'Other'];
+  var state = { shared: [], mine: [] }, loaded = false;
+  var msg = document.getElementById('packMsg');
+
+  function api(method, url, body) {
+    return fetch(url, {
+      method: method,
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+      body: body ? JSON.stringify(body) : undefined,
+      credentials: 'same-origin',
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.message || 'Something went wrong. Try again.');
+        return j;
+      });
+    });
+  }
+  function say(t) { if (msg) msg.textContent = t || ''; }
+  function itemUrl(id) { return urls.item.replace('__ID__', id); }
+
+  function row(it, list) {
+    var li = document.createElement('li');
+    li.className = 'pack-row' + (it.checked ? ' done' : '');
+    var id = 'pk-' + it.id;
+    var cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.id = id; cb.checked = it.checked;
+    cb.addEventListener('change', function () {
+      api('PATCH', itemUrl(it.id), { checked: cb.checked }).then(function (j) { replace(list, j.item); }).catch(function (e) { cb.checked = !cb.checked; say(e.message); });
+    });
+    var lab = document.createElement('label');
+    lab.htmlFor = id;
+    var name = document.createElement('span'); name.className = 'pk-name'; name.textContent = it.label;
+    lab.appendChild(name);
+    if (it.reason) { var sm = document.createElement('small'); sm.textContent = it.reason; lab.appendChild(sm); }
+    li.appendChild(cb); li.appendChild(lab);
+
+    if (list === 'shared') {
+      var c = document.createElement('button');
+      c.type = 'button'; c.className = 'pk-claim';
+      if (!it.claimedById) { c.textContent = "I'll bring it"; }
+      else if (it.claimedById === me) { c.textContent = 'You bring it ✕'; c.classList.add('mine'); c.title = 'Tap to let someone else bring it'; }
+      else { c.textContent = (it.claimedBy || 'Someone') + ' brings it'; c.disabled = !@json($trip->canEdit(auth()->user())); if (!c.disabled) c.title = 'Tap to clear, so someone else can bring it'; }
+      c.addEventListener('click', function () {
+        var claim = it.claimedById === me || (it.claimedById && !c.disabled) ? 'none' : 'me';
+        api('PATCH', itemUrl(it.id), { claim: claim }).then(function (j) { replace(list, j.item); }).catch(function (e) { say(e.message); });
+      });
+      li.appendChild(c);
+    }
+    var canDel = list === 'mine' || it.addedById === me || @json($trip->canEdit(auth()->user()));
+    if (canDel) {
+      var d = document.createElement('button');
+      d.type = 'button'; d.className = 'pk-del'; d.textContent = '×';
+      d.setAttribute('aria-label', 'Remove ' + it.label);
+      d.addEventListener('click', function () {
+        api('DELETE', itemUrl(it.id)).then(function () {
+          state[list] = state[list].filter(function (x) { return x.id !== it.id; }); render();
+        }).catch(function (e) { say(e.message); });
+      });
+      li.appendChild(d);
+    }
+    return li;
+  }
+
+  function replace(list, item) {
+    state[list] = state[list].map(function (x) { return x.id === item.id ? item : x; }); render();
+  }
+
+  function renderList(list, el, countEl, empty) {
+    el.textContent = '';
+    var items = state[list];
+    if (!items.length) {
+      var e = document.createElement('li'); e.className = 'pack-empty'; e.textContent = empty; el.appendChild(e);
+    }
+    ORDER.forEach(function (cat) {
+      var inCat = items.filter(function (x) { return (ORDER.indexOf(x.category) < 0 ? 'Other' : x.category) === cat; });
+      if (!inCat.length) return;
+      var h = document.createElement('li'); h.className = 'pack-cat'; h.textContent = cat; el.appendChild(h);
+      inCat.forEach(function (it) { el.appendChild(row(it, list)); });
+    });
+    var done = items.filter(function (x) { return x.checked; }).length;
+    countEl.textContent = items.length ? done + ' of ' + items.length + ' packed' : '';
+  }
+
+  function render() {
+    renderList('shared', document.getElementById('packShared'), document.getElementById('packSharedCount'), 'Nothing yet. Add things the group only needs one of.');
+    renderList('mine', document.getElementById('packMine'), document.getElementById('packMineCount'), 'Nothing yet. Add your own items, or tap “Suggest items”.');
+  }
+
+  function load() {
+    return api('GET', urls.index).then(function (j) { state.shared = j.shared || []; state.mine = j.mine || []; loaded = true; render(); })
+      .catch(function (e) { say(e.message); });
+  }
+
+  document.querySelectorAll('.pack-add').forEach(function (f) {
+    f.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var input = f.querySelector('input'), label = input.value.trim(), list = f.dataset.list;
+      if (!label) return;
+      api('POST', urls.store, { label: label, list: list }).then(function (j) {
+        state[list].push(j.item); input.value = ''; render(); input.focus();
+      }).catch(function (e) { say(e.message); });
+    });
+  });
+
+  var sug = document.getElementById('packSuggest');
+  if (sug) sug.addEventListener('click', function () {
+    sug.disabled = true; say('Trippie is putting your list together…');
+    api('POST', urls.suggest).then(function (j) {
+      state.shared = j.shared || []; state.mine = j.mine || []; render();
+      say(j.added ? 'Added ' + j.added + ' suggestions. Check them, and remove what you don’t need.' : 'Nothing new to add: your lists already have these.');
+    }).catch(function (e) { say(e.message); }).finally(function () { sug.disabled = false; });
+  });
+
+  // Load when the tab is first opened; refresh when someone changes the group list.
+  function maybeLoad() { if (!loaded && document.querySelector('.day-panel[data-day="packing"].active')) load(); }
+  document.querySelectorAll('.tab[data-day="packing"]').forEach(function (t) { t.addEventListener('click', function () { setTimeout(maybeLoad, 0); }); });
+  window.addEventListener('hashchange', function () { setTimeout(maybeLoad, 0); });
+  maybeLoad();
+  document.addEventListener('trip:activity', function (e) { if (loaded && e.detail && e.detail.type === 'packing' && e.detail.actorId !== me) load(); });
+})();
+</script>
+@endif
 @auth
 @if(config('broadcasting.default') === 'reverb' && config('broadcasting.connections.reverb.key'))
 @php $rev = config('broadcasting.connections.reverb'); @endphp

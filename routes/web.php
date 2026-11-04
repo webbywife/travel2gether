@@ -18,6 +18,7 @@ use App\Http\Controllers\TripController;
 use App\Http\Controllers\TripDayController;
 use App\Http\Controllers\TripJoinController;
 use App\Http\Controllers\TripMemberController;
+use App\Http\Controllers\PackingController;
 use App\Http\Controllers\TripPickController;
 use App\Http\Controllers\TrippieController;
 use Illuminate\Support\Facades\Route;
@@ -159,6 +160,13 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:10,1')->name('trips.days.clear-all');
     Route::get('/t/{trip:slug}/days/{day}/edit', [TripDayController::class, 'edit'])->name('trips.days.edit');
     Route::patch('/t/{trip:slug}/days/{day}', [TripDayController::class, 'update'])->name('trips.days.update');
+
+    // Packing checklist — trip members only (shared list + each member's own list).
+    Route::get('/t/{trip:slug}/packing', [PackingController::class, 'index'])->middleware('throttle:60,1')->name('trips.packing.index');
+    Route::post('/t/{trip:slug}/packing', [PackingController::class, 'store'])->middleware('throttle:60,1')->name('trips.packing.store');
+    Route::post('/t/{trip:slug}/packing/suggest', [PackingController::class, 'suggest'])->middleware('throttle:ai-suggest')->name('trips.packing.suggest');
+    Route::patch('/t/{trip:slug}/packing/{item}', [PackingController::class, 'update'])->middleware('throttle:120,1')->name('trips.packing.update');
+    Route::delete('/t/{trip:slug}/packing/{item}', [PackingController::class, 'destroy'])->middleware('throttle:60,1')->name('trips.packing.destroy');
 
     // Phase 2b — shared picks (owners/editors).
     Route::put('/t/{trip:slug}/stops/{stop}/pick', [TripPickController::class, 'update'])
