@@ -154,6 +154,12 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:120,1')->name('trips.days.ai-status');
     Route::post('/t/{trip:slug}/days/{day}/suggest', [TripDayController::class, 'suggest'])
         ->middleware('throttle:ai-suggest')->name('trips.days.suggest');
+    // Guided "plan this day, your way": the traveller's ideas -> AI checklist -> only ticked items are saved.
+    Route::get('/t/{trip:slug}/days/{day}/plan', [\App\Http\Controllers\TripDayPlanController::class, 'show'])->name('trips.days.plan');
+    Route::post('/t/{trip:slug}/days/{day}/plan/suggest', [\App\Http\Controllers\TripDayPlanController::class, 'suggest'])
+        ->middleware('throttle:ai-suggest')->name('trips.days.plan.suggest');
+    Route::post('/t/{trip:slug}/days/{day}/plan/apply', [\App\Http\Controllers\TripDayPlanController::class, 'apply'])
+        ->middleware('throttle:30,1')->name('trips.days.plan.apply');
     Route::post('/t/{trip:slug}/days/{day}/clear', [TripDayController::class, 'clear'])
         ->middleware('throttle:30,1')->name('trips.days.clear');
     Route::post('/t/{trip:slug}/clear-days', [TripDayController::class, 'clearAll'])

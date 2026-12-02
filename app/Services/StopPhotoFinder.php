@@ -17,7 +17,7 @@ class StopPhotoFinder
     private const PEXELS_URL = 'https://api.pexels.com/v1/search';
 
     /** Pexels allows 200 requests/hour; a draft never needs more than this. */
-    private const MAX_PEXELS_PER_DAY = 8;
+    private const MAX_PEXELS_PER_DAY = 40;
 
     private int $pexelsCalls = 0;
 
@@ -36,6 +36,22 @@ class StopPhotoFinder
         }
 
         return $this->fromGallery($names) ?? $this->fromPexels($names, $area, $destination);
+    }
+
+    /**
+     * A picture of one specific landmark or option. Same sources as find(), but it never falls back to a photo of
+     * the whole area, so two different options don't end up showing the same generic picture.
+     *
+     * @return array{url: string, source: string, credit: ?string, credit_url: ?string}|null
+     */
+    public function findForOption(string $name, string $destination): ?array
+    {
+        $name = trim($name);
+        if ($name === '') {
+            return null;
+        }
+
+        return $this->fromGallery([$name]) ?? $this->fromPexels([$name], '', $destination);
     }
 
     /** @param  array<int, string>  $names */

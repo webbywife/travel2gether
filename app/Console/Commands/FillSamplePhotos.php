@@ -7,8 +7,8 @@ use App\Services\StopPhotoFinder;
 use Illuminate\Console\Command;
 
 /**
- * Gives the sample trips' stops a picture, the same way AI drafts get one:
- * Lea's gallery first, Pexels otherwise. Safe to re-run — it only fills stops
+ * Gives the sample trips' stops and every option a picture, the same way AI drafts get one:
+ * Lea's gallery first, Pexels otherwise. Safe to re-run — it only fills stops and options
  * without a photo, and stops early to stay under Pexels' 200 requests/hour.
  */
 class FillSamplePhotos extends Command
@@ -31,7 +31,27 @@ class FillSamplePhotos extends Command
                 $finder = new StopPhotoFinder;
                 $area = (string) ($day->area_label ?: $day->title);
                 foreach ($day->stops as $stop) {
-                    if ($stop->thumb_url || preg_match(self::TRANSIT, (string) $stop->title)) {
+                    if (preg_match(self::TRANSIT, (string) $stop->title)) {
+                        continue;
+                    }
+                    foreach ($stop->options as $option) {
+                        if ($option->thumb_url) {
+                            continue;
+                        }
+                        if ($spent + $finder->pexelsCalls() >= $budget) {
+                            $this->warn("Stopped at the Pexels budget ({$budget}); run again in an hour for the rest.");
+                            break 4;
+                        }
+                        $shot = rescue(fn () => $finder->findForOption($option->name, (string) $trip->destination), null);
+                        if ($shot) {
+                            $option->update(['thumb_url' => $shot['url'], 'photo_source' => $shot['source'],
+                                'photo_credit' => $shot['credit'], 'photo_credit_url' => $shot['credit_url']]);
+                            $filled++;
+                        } else {
+                            $missed++;
+                        }
+                    }
+                    if ($stop->thumb_url) {
                         continue;
                     }
                     if ($spent + $finder->pexelsCalls() >= $budget) {

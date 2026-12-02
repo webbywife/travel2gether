@@ -59,8 +59,8 @@ return [
         'model' => env('GEMINI_MODEL', 'gemini-3.6-flash'),
     ],
 
-    // Only used by the one-off `destinations:fetch-photos` command, run locally
-    // to populate public/img/destinations/ — production never calls Pexels.
+    // Pexels pictures for stops and options: AI drafts, the guided day planner and `samples:photos`
+    // (all cached 30 days; credited as Pexels asks), plus the one-off `destinations:fetch-photos` command.
     'pexels' => [
         'api_key' => env('PEXELS_API_KEY'),
     ],

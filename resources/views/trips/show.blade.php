@@ -333,6 +333,10 @@
   .opt-tag{font-family:'IBM Plex Mono', monospace; font-size:9px; letter-spacing:0.06em; text-transform:uppercase; color:#fff; background:var(--pink); border-radius:999px; padding:2px 8px; white-space:nowrap;}
   .opt-tag.sponsored{background:var(--lavender);}
   .opt-meta{display:flex; gap:14px; flex-wrap:wrap; font-family:'IBM Plex Mono', monospace; font-size:11.5px; color:var(--accent); margin:5px 0 6px;}
+  .opt-photo{margin:0 0 8px; border-radius:8px; overflow:hidden; background:var(--panel-2);}
+  .opt-photo img{display:block; width:100%; height:120px; object-fit:cover;}
+  .opt-photo figcaption{font-size:10.5px; color:var(--text-dim); padding:3px 8px; background:rgba(255,255,255,.85);}
+  .opt-photo figcaption a{color:inherit;}
   .opt-note{font-size:13.5px; color:var(--text-dim); line-height:1.5;}
   .opt-card .pin{margin-left:0; display:inline-block; margin-top:6px;}
 
@@ -722,6 +726,9 @@
         @endif
         @can('update', $trip)
           <a class="print-link" href="{{ route('trips.days.edit', [$trip, $day]) }}" style="margin-top:8px;">✏️ Edit day details</a>
+          @if(($aiEnabled ?? false) && ! in_array($day->ai_status, ['queued', 'running'], true))
+            <a class="print-link" href="{{ route('trips.days.plan', [$trip, $day]) }}" style="margin-top:8px;">✅ Plan this day your way</a>
+          @endif
         @endcan
         @can('clearDays', $trip)
           @if(! $loop->first && ! $loop->last && ! in_array($day->ai_status, ['queued', 'running'], true))
@@ -853,6 +860,12 @@
               @foreach($stop->options as $opt)
               <div class="opt-card {{ $opt->id === $pickedId ? 'pick' : '' }}" data-option-id="{{ $opt->id }}" data-original="{{ $opt->is_default_pick ? 'true' : 'false' }}"
                    data-cost="{{ $opt->costMidpoint() ?? '' }}" data-weather="{{ $opt->weatherFit($stop) }}" data-name="{{ $opt->name }}">
+                @if($opt->thumb_url)
+                <figure class="opt-photo">
+                  <img src="{{ $opt->thumb_url }}" alt="{{ $opt->name }}" loading="lazy" decoding="async">
+                  @if($opt->photo_credit)<figcaption>@if($opt->photo_credit_url)<a href="{{ $opt->photo_credit_url }}" target="_blank" rel="noopener noreferrer">{{ $opt->photo_credit }}</a>@else{{ $opt->photo_credit }}@endif</figcaption>@endif
+                </figure>
+                @endif
                 <div class="opt-num">Option {{ $loop->iteration }}</div>
                 <div class="opt-top">
                   <span class="opt-name">{{ $opt->name }}</span>

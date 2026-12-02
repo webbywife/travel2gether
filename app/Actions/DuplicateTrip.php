@@ -73,6 +73,7 @@ class DuplicateTrip
                         $newStop->options()->create($option->only([
                             'sort', 'name', 'tier', 'note', 'cost_min', 'cost_max', 'currency',
                             'weather_tag', 'map_provider', 'map_url', 'is_default_pick', 'is_sponsored',
+                            'thumb_url', 'photo_source', 'photo_credit', 'photo_credit_url',
                         ]));
                     }
                 }

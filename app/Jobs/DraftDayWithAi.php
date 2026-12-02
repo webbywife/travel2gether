@@ -114,9 +114,14 @@ class DraftDayWithAi implements ShouldQueue
 
         // A picture per stop: Lea's gallery first, Pexels otherwise. Never blocks the draft.
         $area = $day->area_label ?: $day->title;
+        $started = microtime(true);
         foreach ($day->stops()->with('options')->get() as $stop) {
             if ($stop->options->isEmpty()) {
                 continue; // transit / check-out rows
+            }
+            // Photos are a nicety: stop well inside the job timeout so they can never fail a finished draft.
+            if (microtime(true) - $started > 100) {
+                break;
             }
             $pic = rescue(fn () => $photos->find(
                 $stop->options->pluck('name')->all(), (string) $area, (string) $day->trip->destination), null);
@@ -124,13 +129,25 @@ class DraftDayWithAi implements ShouldQueue
                 $stop->update(['thumb_url' => $pic['url'], 'photo_source' => $pic['source'],
                     'photo_credit' => $pic['credit'], 'photo_credit_url' => $pic['credit_url']]);
             }
+
+            // And one for every option/landmark, so each card shows what it is.
+            foreach ($stop->options as $option) {
+                if (microtime(true) - $started > 100) {
+                    break 2;
+                }
+                $shot = rescue(fn () => $photos->findForOption($option->name, (string) $day->trip->destination), null);
+                if ($shot) {
+                    $option->update(['thumb_url' => $shot['url'], 'photo_source' => $shot['source'],
+                        'photo_credit' => $shot['credit'], 'photo_credit_url' => $shot['credit_url']]);
+                }
+            }
         }
     }
 
     /** Worker crashed / timed out — don't leave the day stuck on "drafting". */
     public function failed(?\Throwable $e): void
     {
-        TripDay::whereKey($this->dayId)->update([
+        TripDay::whereKey($this->dayId)->whereIn('ai_status', ['queued', 'running'])->update([
             'ai_status' => 'failed',
             'ai_error' => 'The AI draft timed out — try again in a moment.',
         ]);
